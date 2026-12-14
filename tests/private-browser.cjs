@@ -20,15 +20,21 @@ const server=http.createServer((req,res)=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch({headless:true});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});let bundleCalls=0,publicCalls=0,deny=false;const errors=[];
+  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});let bundleCalls=0,publicCalls=0,deny=false,googleCalls=0;const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{localStorage.setItem('pms-v2-monthly-black-annual-20261027','old synthetic personal');localStorage.setItem('DEMO-UNRELATED','keep');});
   await page.route('**/*',async route=>{
    const url=route.request().url();
    if(url.includes('docs.google.com')){publicCalls++;return route.abort();}
-   if(url==='https://accounts.google.com/gsi/client')return route.fulfill({contentType:'text/javascript',body:`window.google={accounts:{id:{initialize:o=>window.__testGIS=o.callback,renderButton:el=>{const b=document.createElement('button');b.textContent='Ingresar fixture';b.onclick=()=>window.__testGIS({credential:'header.'+btoa(JSON.stringify({exp:Math.floor(Date.now()/1000)+300}))+'.synthetic'});el.appendChild(b);}}}};`});
+   if(url==='https://accounts.google.com/gsi/client'){googleCalls++;return route.fulfill({contentType:'text/javascript',body:`window.google={accounts:{id:{initialize:o=>window.__testGIS=o.callback,renderButton:el=>{const b=document.createElement('button');b.textContent='Ingresar fixture';b.onclick=()=>window.__testGIS({credential:'header.'+btoa(JSON.stringify({exp:Math.floor(Date.now()/1000)+300}))+'.synthetic'});el.appendChild(b);}}}};`});}
    if(url.endsWith('/.netlify/functions/auth-config'))return route.fulfill({json:{mode:'private',clientId:'fixture.apps.googleusercontent.com'}});
-   if(url.endsWith('/.netlify/functions/private-bundle')){bundleCalls++;assert.match(route.request().headers().authorization,/^Bearer /);return route.fulfill({status:deny?403:200,json:deny?{error:'denied'}:{tables}});}
+   if(url.endsWith('/.netlify/functions/private-session')){
+    const method=route.request().method(),has=String(route.request().headers().cookie||'').includes('__Host-pms_session=fixture');
+    if(method==='POST'){assert.match(route.request().headers().authorization,/^Bearer /);return route.fulfill({status:deny?403:200,headers:deny?{}:{'Set-Cookie':'__Host-pms_session=fixture; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite=Strict'},json:{expiresAt:Date.now()+604800000}});}
+    if(method==='DELETE')return route.fulfill({headers:{'Set-Cookie':'__Host-pms_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict'},json:{closed:true}});
+    return route.fulfill({status:has&&!deny?200:401,json:{expiresAt:Date.now()+604800000}});
+   }
+   if(url.endsWith('/.netlify/functions/private-bundle')){bundleCalls++;assert.match(route.request().headers().cookie||'',/__Host-pms_session=fixture/);return route.fulfill({status:deny?403:200,json:deny?{error:'denied'}:{tables}});}
    if(!url.startsWith(origin))return route.abort();return route.continue();
   });
   await page.goto(origin);await page.getByRole('button',{name:'Ingresar fixture'}).waitFor();
@@ -58,12 +64,14 @@ const server=http.createServer((req,res)=>{
   assert.equal(bundleCalls,1);assert.equal(publicCalls,0);assert.match(await page.locator('#totalWealth').innerText(),/1[.,]?100/);
   assert.equal(await page.evaluate(()=>localStorage.getItem('pms-v2-monthly-black-annual-20261027')),null);
   assert.equal(await page.locator('#privateLogout').isVisible(),false);
-  await page.reload();
-  await page.getByRole('button',{name:'Ingresar fixture'}).waitFor();
-  assert.equal(await page.locator('.brand').isVisible(),false);assert.equal(bundleCalls,1);
-  deny=true;await page.getByRole('button',{name:'Ingresar fixture'}).click();
-  await page.waitForFunction(()=>document.getElementById('privacyMessage').textContent.includes('Ingresá nuevamente'));
+  assert.equal(await page.evaluate(()=>document.cookie.includes('__Host-pms_session')),false);
+  await page.reload();await page.waitForFunction(()=>document.body.dataset.privacyState==='open');
+  assert.equal(bundleCalls,2);assert.equal(googleCalls,1);
+  deny=true;await page.reload();await page.getByRole('button',{name:'Ingresar fixture'}).waitFor();
+  assert.equal(await page.locator('.brand').isVisible(),false);assert.equal(bundleCalls,2);
+  await page.getByRole('button',{name:'Ingresar fixture'}).click();
+  await page.waitForFunction(()=>document.getElementById('privacyMessage').textContent.includes('No se pudo verificar'));
   assert.equal(await page.locator('.brand').isVisible(),false);assert.equal(publicCalls,0);assert.equal(errors.length,0,errors.join('; '));
-  console.log('PASS private browser: no pre-login reads, one authenticated bundle, no persistent personal cache, reload clears view, denied user blocked, DEMO cache retained');
+  console.log('PASS private browser: no pre-login reads, one authenticated bundle, no persistent personal cache, reload restores verified cookie without Google, denied user blocked, DEMO cache retained');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());
