@@ -17,8 +17,8 @@ async function main(){
  const headers={Authorization:'Bearer '+token};
  async function get(url){const r=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Read-only Netlify metadata HTTP '+r.status);return r.json();}
  const site=await get('https://api.netlify.com/api/v1/sites/'+encodeURIComponent(policy.site+'.netlify.app'));
- if(site.name!==policy.site||!site.id)throw Error('Wrong site');
- const vars=await get('https://api.netlify.com/api/v1/sites/'+encodeURIComponent(site.id)+'/env');
+ if(site.name!==policy.site||!site.id||!site.account_slug)throw Error('Wrong site');
+ const vars=await get('https://api.netlify.com/api/v1/accounts/'+encodeURIComponent(site.account_slug)+'/env?site_id='+encodeURIComponent(site.id));
  const states=Object.fromEntries(names.map(k=>[k,classification(vars,k)]));
  console.log('MAX_ENV_METADATA '+JSON.stringify({site:site.name,states}));
 }
