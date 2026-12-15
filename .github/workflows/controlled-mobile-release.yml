@@ -16,6 +16,10 @@ on:
         description: PUBLICAR site-name full-SHA (publication only)
         default: PUBLICAR pms-bersoch-mobile 8e8f6e96fb1f33568d9da283e5c4a1c09dc46be9
         type: string
+      builds_confirmed:
+        description: Confirmed Build status Stopped in Netlify dashboard (required if API omits it)
+        type: boolean
+        default: false
       credits_available:
         description: Current available credits, verified by Max
         required: true
@@ -72,6 +76,7 @@ jobs:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           PMS_GOOGLE_SERVICE_ACCOUNT: ${{ secrets.PMS_GOOGLE_SERVICE_ACCOUNT }}
           RELEASE_APPROVAL: ${{ inputs.approval }}
+          BUILDS_CONFIRMED: ${{ inputs.builds_confirmed }}
           CREDITS_AVAILABLE: ${{ inputs.credits_available }}
           CREDITS_CHECKED_AT: ${{ inputs.credits_checked_at }}
         run: node release/controlled-mobile.cjs publish
