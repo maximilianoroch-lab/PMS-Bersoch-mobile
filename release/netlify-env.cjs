@@ -31,7 +31,7 @@ async function configurePersonalEnv(site,token,desired,fetcher=fetch,options={})
   if(!r.ok)throw Error('Netlify env API HTTP '+r.status+' ('+method+')');
   return r.json();
  }
- const sitePath='sites/'+encodeURIComponent(site.id)+'/env';
+ const sitePath='accounts/'+encodeURIComponent(site.account_slug)+'/env?site_id='+encodeURIComponent(site.id);
  const initial=await request(sitePath);
  const preserve=options.preserveExisting===true;
  const missing=checkVariables(initial,desired,!preserve);
