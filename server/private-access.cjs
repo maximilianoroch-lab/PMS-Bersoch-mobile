@@ -33,10 +33,10 @@ async function verifyToken(token,clientId){
  return ticket.getPayload();
 }
 // Browser session: signed, scoped, expiring cookie; never store the Google ID token in browser storage.
-const crypto=require('node:crypto'),SESSION_TTL=7*86400,COOKIE='__Host-pms_session';
+const crypto=require('node:crypto'),SESSION_TTL=365*86400,COOKIE='__Host-pms_session';
 function sessionKey(env){const secret=credentials(env).private_key;return crypto.createHmac('sha256',secret).update('PMS Bersoch browser session signing v1').digest();}
 function signSession(p,c,env,now=Math.floor(Date.now()/1000)){
- const body=Buffer.from(JSON.stringify({v:1,sub:p.sub,email:String(p.email).toLowerCase(),aud:c.clientId,sheet:c.sheetId,iat:now,exp:now+SESSION_TTL})).toString('base64url');
+ const body=Buffer.from(JSON.stringify({v:1,sub:p.sub,email:String(p.email).toLowerCase(),aud:c.clientId,sheet:c.sheetId,revision:env.PMS_SESSION_REVISION||'1',iat:now,exp:now+SESSION_TTL})).toString('base64url');
  return body+'.'+crypto.createHmac('sha256',sessionKey(env)).update(body).digest('base64url');
 }
 function sessionClaims(raw,c,env,now=Math.floor(Date.now()/1000)){
@@ -45,7 +45,7 @@ function sessionClaims(raw,c,env,now=Math.floor(Date.now()/1000)){
   const [body,sig]=raw.split('.'),actual=Buffer.from(sig,'base64url'),expected=crypto.createHmac('sha256',sessionKey(env)).update(body).digest();
   if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected))return null;
   const p=JSON.parse(Buffer.from(body,'base64url').toString());
-  if(p.v!==1||p.aud!==c.clientId||p.sheet!==c.sheetId||typeof p.sub!=='string'||!p.sub||!c.emails.includes(p.email)|| (c.subjects.length&&!c.subjects.includes(p.sub))||!Number.isInteger(p.iat)||!Number.isInteger(p.exp)||p.iat>now+60||p.exp<=now||p.exp-p.iat!==SESSION_TTL)return null;
+  if(p.v!==1||p.aud!==c.clientId||p.sheet!==c.sheetId||p.revision!==(env.PMS_SESSION_REVISION||'1')||typeof p.sub!=='string'||!p.sub||!c.emails.includes(p.email)|| (c.subjects.length&&!c.subjects.includes(p.sub))||!Number.isInteger(p.iat)||!Number.isInteger(p.exp)||p.iat>now+60||p.exp<=now||p.exp-p.iat!==SESSION_TTL)return null;
   return p;
  }catch{return null;}
 }
@@ -99,7 +99,7 @@ function handlers(env=process.env,deps={}){
   session:async event=>{
    try{
     const c=config(env);if(c.mode!=='private')return reply(409,{error:'Sesión privada no habilitada'});
-    if(event.httpMethod==='GET'){const p=readSession(event,c,env);return p?reply(200,{expiresAt:p.exp*1000}):reply(401,{error:'Sesión no vigente'});}
+    if(event.httpMethod==='GET'){const p=readSession(event,c,env);if(!p)return reply(401,{error:'Sesión no vigente'});const now=Math.floor(Date.now()/1000);return sessionReply(200,{expiresAt:(now+SESSION_TTL)*1000},signSession(p,c,env,now),SESSION_TTL);}
     if(event.httpMethod==='POST'){
      const p=await googleClaims(event,c,deps.verify||verifyToken);const now=Math.floor(Date.now()/1000);
      return sessionReply(200,{expiresAt:(now+SESSION_TTL)*1000},signSession(p,c,env,now),SESSION_TTL);
