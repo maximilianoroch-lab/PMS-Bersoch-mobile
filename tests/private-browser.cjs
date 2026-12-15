@@ -30,9 +30,9 @@ const server=http.createServer((req,res)=>{
    if(url.endsWith('/.netlify/functions/auth-config'))return route.fulfill({json:{mode:'private',clientId:'fixture.apps.googleusercontent.com'}});
    if(url.endsWith('/.netlify/functions/private-session')){
     const method=route.request().method(),has=String(route.request().headers().cookie||'').includes('__Host-pms_session=fixture');
-    if(method==='POST'){assert.match(route.request().headers().authorization,/^Bearer /);return route.fulfill({status:deny?403:200,headers:deny?{}:{'Set-Cookie':'__Host-pms_session=fixture; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite=Strict'},json:{expiresAt:Date.now()+604800000}});}
+    if(method==='POST'){assert.match(route.request().headers().authorization,/^Bearer /);return route.fulfill({status:deny?403:200,headers:deny?{}:{'Set-Cookie':'__Host-pms_session=fixture; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Strict'},json:{expiresAt:Date.now()+31536000000}});}
     if(method==='DELETE')return route.fulfill({headers:{'Set-Cookie':'__Host-pms_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict'},json:{closed:true}});
-    return route.fulfill({status:has&&!deny?200:401,json:{expiresAt:Date.now()+604800000}});
+    return route.fulfill({status:has&&!deny?200:401,json:{expiresAt:Date.now()+31536000000}});
    }
    if(url.endsWith('/.netlify/functions/private-bundle')){bundleCalls++;assert.match(route.request().headers().cookie||'',/__Host-pms_session=fixture/);return route.fulfill({status:deny?403:200,json:deny?{error:'denied'}:{tables}});}
    if(!url.startsWith(origin))return route.abort();return route.continue();
