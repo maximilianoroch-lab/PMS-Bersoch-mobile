@@ -6,7 +6,7 @@
   function message(text){doc.getElementById('privacyMessage').textContent=text;}
   function clear(){epoch++;active=false;if(timer)w.clearTimeout(timer);timer=null;try{w.localStorage.removeItem(key);w.sessionStorage.removeItem('pmsAdvisorCode');}catch{}}
   function lock(text){clear();doc.body.dataset.privacyState='locked';onLocked();message(text);}
-  function arm(expiresAt){const ttl=Number(expiresAt)-Date.now();if(!Number.isFinite(ttl)||ttl<=0||ttl>7*86400000+1000)throw Error('Sesión inválida');active=true;if(timer)w.clearTimeout(timer);timer=w.setTimeout(()=>{lock('La sesión venció. Volvé a ingresar.');startGoogle();},ttl);}
+  function arm(expiresAt){const ttl=Number(expiresAt)-Date.now();if(!Number.isFinite(ttl)||ttl<=0||ttl>365*86400000+1000)throw Error('Sesión inválida');active=true;if(timer)w.clearTimeout(timer);timer=w.setTimeout(()=>{resume();},Math.min(ttl,2147483647));}
   async function request(method,headers={}){return w.fetch(url,{method,headers,credentials:'same-origin',cache:'no-store'});}
   async function accept(response){
    lock('Verificando sesión…');
