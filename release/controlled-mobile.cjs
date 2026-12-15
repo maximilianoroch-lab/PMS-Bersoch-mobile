@@ -3,13 +3,19 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {execFileSync}=require('node:child_process');
 const POLICY=JSON.parse(fs.readFileSync(path.join(__dirname,'policy.json'),'utf8'));
 const FILES=['index.html','privacy-client.js','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','ai-advisor.png','audio-summary.png'];
+function buildState(site){
+ const values=[site.build_settings?.stop_builds,site.stop_builds].filter(v=>typeof v==='boolean');
+ if(values.includes(false))return 'active';
+ if(values.includes(true))return 'stopped';
+ return 'unreported';
+}
 function guard(input,site,now=Date.now()){
  if(!/^[a-f0-9]{40}$/.test(input.sha)||input.sha!==input.actualSha)throw Error('El commit no coincide');
  if(input.approval!==`PUBLICAR ${POLICY.site} ${input.sha}`)throw Error('Falta aprobación exacta');
  const credits=Number(input.credits),at=Date.parse(input.checkedAt);
  if(!Number.isFinite(credits)||credits<130||!Number.isFinite(at)||now-at<0||now-at>30*60*1000)throw Error('Saldo/reserva o fecha no válidos; revalidar');
  if(site.name!==POLICY.site||(site.id!==input.siteId&&input.siteId!==POLICY.site+'.netlify.app'))throw Error('Sitio equivocado');
- if(site.build_settings?.stop_builds!==true)throw Error('Los builds deben seguir detenidos');
+ if(buildState(site)!=='stopped'&&!(buildState(site)==='unreported'&&POLICY.personal&&site.id==='d6b8232b-b360-4408-aaa6-518a344f6e00'&&input.buildsConfirmed===true))throw Error('Los builds deben seguir detenidos; si API omite estado, confirmar visualmente');
  if(site.prevent_non_git_prod_deploys===true)throw Error('La política del sitio bloquea publicación manual');
  if(site.published_deploy?.id!==POLICY.rollback)throw Error('Producción cambió; revisar respaldo y reversión');
 }
@@ -37,7 +43,7 @@ async function publish(){
  if(!response.ok)throw Error('No se pudo verificar sitio; HTTP '+response.status);
  const site=await response.json();
  const sha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
- guard({sha:process.env.EXPECTED_SHA,actualSha:sha,approval:process.env.RELEASE_APPROVAL,credits:process.env.CREDITS_AVAILABLE,checkedAt:process.env.CREDITS_CHECKED_AT,siteId},site);
+ guard({sha:process.env.EXPECTED_SHA,actualSha:sha,approval:process.env.RELEASE_APPROVAL,credits:process.env.CREDITS_AVAILABLE,checkedAt:process.env.CREDITS_CHECKED_AT,buildsConfirmed:process.env.BUILDS_CONFIRMED==='true',siteId},site);
  function envValue(name,optional=false){
   let raw;try{raw=execFileSync(cli,['env:get',name,'--context','production','--scope','functions','--json'],{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:30000,env:{...process.env,NETLIFY_SITE_ID:site.id}})}catch{throw Error('No se pudo verificar variable: '+name)}
   return parseEnvValue(raw,name,optional);
@@ -56,4 +62,4 @@ async function publish(){
  console.log('Publicación respondió; registrar ID y verificar contenido real antes de declarar instalación completa.');
 }
 if(require.main===module){(async()=>{if(process.argv[2]==='prepare')prepare();else if(process.argv[2]==='publish')await publish();else throw Error('Modo requerido: prepare o publish')})().catch(e=>{console.error(e.message);process.exitCode=1})}
-module.exports={guard,POLICY,parseEnvValue};
+module.exports={guard,POLICY,parseEnvValue,buildState};

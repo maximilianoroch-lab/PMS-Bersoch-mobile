@@ -55,3 +55,18 @@ test('private advisor rejects anonymous requests without paid calls',async()=>{
  try{const r=await require('../netlify/functions/advisor.js').handler({httpMethod:'POST',headers:{},body:'{}'});assert.equal(r.statusCode,403);}
  finally{if(saved===undefined)delete process.env.PMS_DATA_MODE;else process.env.PMS_DATA_MODE=saved;}
 });
+
+test('verified Google login creates expiring secure cookie; cookie restores access without Google',async()=>{
+ const e={...env,PMS_GOOGLE_SERVICE_ACCOUNT:JSON.stringify({type:'service_account',token_uri:'https://oauth2.googleapis.com/token',client_email:'fixture@example.invalid',private_key:'synthetic test secret'})};
+ const h=handlers(e,{verify:async()=>claims(),read:async()=>FEEDS.map(()=>({values:[['synthetic']]}))});
+ const login=await h.session({...event,httpMethod:'POST'});assert.equal(login.statusCode,200);
+ const cookie=login.headers['Set-Cookie'];assert.match(cookie,/__Host-pms_session=/);assert.match(cookie,/HttpOnly/);assert.match(cookie,/Secure/);assert.match(cookie,/SameSite=Strict/);assert.match(cookie,/Max-Age=31536000/);
+ const raw=cookie.split(';')[0],req={httpMethod:'GET',headers:{cookie:raw}};
+ const renewed=await h.session(req);assert.equal(renewed.statusCode,200);assert.match(renewed.headers['Set-Cookie'],/Max-Age=31536000/);assert.equal((await handlers({...e,PMS_SESSION_REVISION:'2'}).session(req)).statusCode,401);assert.equal((await h.bundle(req)).statusCode,200);
+ assert.equal((await h.session({...req,headers:{cookie:raw+'x'}})).statusCode,401);
+ assert.equal((await handlers({...e,PMS_ALLOWED_EMAILS:'other@gmail.com'}).session(req)).statusCode,401);
+ const {signSession,SESSION_TTL}=require('../server/private-access.cjs');const c=require('../server/private-access.cjs').config(e);
+ const expired=signSession(claims(),c,e,Math.floor(Date.now()/1000)-SESSION_TTL-1);
+ assert.equal((await h.session({httpMethod:'GET',headers:{cookie:'__Host-pms_session='+expired}})).statusCode,401);
+ assert.match((await h.session({httpMethod:'DELETE'})).headers['Set-Cookie'],/Max-Age=0/);
+});
