@@ -6,6 +6,10 @@ async function main(){
  async function get(route){const r=await fetch('https://api.netlify.com/api/v1/'+route,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Lectura Netlify no autorizada/disponible: HTTP '+r.status);return r.json()}
  const site=await get('sites/'+encodeURIComponent(policy.site+'.netlify.app'));
  if(site.name!==policy.site||!site.id)throw Error('El token no resolvió el sitio esperado');
+ const byId=await get('sites/'+encodeURIComponent(site.id));
+ if(byId.id!==site.id||byId.name!==site.name)throw Error('Identidad de sitio inconsistente');
+ const flag=x=>({nested:typeof x.build_settings?.stop_builds==='boolean'?x.build_settings.stop_builds:null,top:typeof x.stop_builds==='boolean'?x.stop_builds:null,build_settings_present:!!x.build_settings,repository_linked:!!(x.build_settings?.repo_url||x.build_settings?.repo_path)});
+ console.log('MAX_BUILD_STATE '+JSON.stringify({byName:flag(site),byId:flag(byId)}));
  const old=await get('deploys/'+encodeURIComponent(policy.rollback));
  if(old.site_id!==site.id||old.state!=='ready')throw Error('El respaldo no corresponde a un deploy disponible del sitio');
  const current=site.published_deploy;
