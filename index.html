@@ -91,7 +91,7 @@ body:not([data-privacy-state="locked"]) #privacyGate{display:none}
  <div class="card"><h2>Composición por tipo</h2><div class="barlist" id="currentTypeBars"></div><div class="sub">Participación del patrimonio total, incluido efectivo; efectivo no graficado.</div></div>
  <div class="grid2">
   
-  <div class="card"><h2>Top 5 posiciones</h2><div class="sub">Concentración por ticker. Variaciones unitarias en USD; NO DISP indica falta de cierre comparable.</div><div class="barlist" id="topBars"></div></div>
+  <div class="card"><h2>Top 5 posiciones</h2><div class="sub">Concentración por ticker. Variaciones unitarias en USD; ND indica falta de cierre comparable.</div><div class="barlist" id="topBars"></div></div>
  </div>
  <div class="section-title">Evolución</div>
  <div class="card"><div class="periods" id="homePeriods"></div><svg class="spark" id="homeSpark"></svg><div class="histlist" id="homeHistText"></div></div>
@@ -272,7 +272,7 @@ const escapeMover=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;'
 function periodDay(v){const d=parseDate(v);return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):null}
 function priorPeriodDay(day,kind,crypto){const [y,m,d]=day.split('-').map(Number);const t=new Date(Date.UTC(y,m-1,kind==='day'?d-1:kind==='month'?0:1));if(kind==='year')t.setUTCMonth(0,0);while(!crypto&&(t.getUTCDay()===0||t.getUTCDay()===6))t.setUTCDate(t.getUTCDate()-1);return t.toISOString().slice(0,10)}
 function positionPeriods(p,history){const empty={daily:null,monthly:null,annual:null,day:null,bases:{}};const day=periodDay(p['Fecha dato']);const qty=rawPrice(p.Cantidad);const current=p.value/qty;const crypto=p.Tipo==='Cripto';if(!day||!(qty>0)||!(current>0)||p.Ticker==='FUT'||p.Ticker==='CASH'||p.Tipo==='Derivado'||p['Fuente valor']!=='Cotización automática'||p['Estado dato']!=='ACTUALIZADO')return empty;const rows=history.filter(h=>h.Ticker===p.Ticker&&h.Fuente==='Cotización automática');const out={...empty,day,bases:{}};for(const [key,kind] of [['daily','day'],['monthly','month'],['annual','year']]){const base=priorPeriodDay(day,kind,crypto);const matches=rows.filter(h=>periodDay(h.Fecha)===base&&rawPrice(h['Precio USD'])>0);if(matches.length!==1)continue;const price=rawPrice(matches[0]['Precio USD']);out[key]=current/price-1;out.bases[key]=base;}return out}
-function periodPercent(n){return Number.isFinite(n)?(n>0?'+':'')+new Intl.NumberFormat('es-AR',{style:'percent',minimumFractionDigits:1,maximumFractionDigits:1}).format(n):'NO DISP'}
+function periodPercent(n){return Number.isFinite(n)?(n>0?'+':'')+new Intl.NumberFormat('es-AR',{style:'percent',minimumFractionDigits:1,maximumFractionDigits:1}).format(n):'ND'}
 function periodStrip(r){const x=r.periods||{};return '<div class="period-strip">'+[['Día','daily'],['Mes','monthly'],['Año','annual']].map(([label,k])=>{const n=x[k],cls=Number.isFinite(n)?n>0?'up':n<0?'down':'flat':'flat';return '<span title="'+(x.bases?.[k]?'Base '+x.bases[k]+' · USD':'Sin cierre comparable')+'"><small>'+label+'</small><b class="'+cls+'">'+periodPercent(n)+'</b></span>'}).join('')+'</div>'}
 function calculateMovers(history,portfolio){
  const currentTickers=new Set(portfolio.map(p=>String(p.Ticker||'').trim().toUpperCase()));
